@@ -167,6 +167,13 @@ public class Game implements Serializable {
         heroPath(tx, ty, true);
     }
 
+    /** Held bleibt stehen (z. B. wenn ein Fenster geöffnet wird). */
+    public void stopHero() {
+        clearOrders();
+        hero.path = null;
+        hero.walking = false;
+    }
+
     public void cmdAttack(Monster m) {
         if (dead || m == null || !m.alive()) return;
         clearOrders();
@@ -547,6 +554,22 @@ public class Game implements Serializable {
                 msg("Ein Portal zurück in die Tiefe steht neben dem Brunnen.", 0xFF80B0FF);
             }
             return;
+        }
+
+        // Selbstverteidigung: steht der Held untätig herum und ist ein wacher Gegner nahe, greift er von selbst an
+        if (depth > 0 && h.target == null && h.propTarget == null && h.lootTarget == null && h.useTarget < 0
+                && (h.path == null || h.path.isEmpty())) {
+            Monster best = null;
+            float bd = 4.0f;
+            for (Monster m : level.monsters) {
+                if (!m.alive() || !m.aware) continue;
+                float d = dist(h.x, h.y, m.x, m.y);
+                if (d < bd && level.lineOfSight(h.x, h.y, m.x, m.y)) {
+                    bd = d;
+                    best = m;
+                }
+            }
+            if (best != null) h.target = best;
         }
 
         float reach = 1.15f;

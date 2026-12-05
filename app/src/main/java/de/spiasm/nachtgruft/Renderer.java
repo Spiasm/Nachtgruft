@@ -231,7 +231,8 @@ public class Renderer {
             } else if (o instanceof Hero) {
                 c.save();
                 c.translate(bx(h.x, h.y), by(h.x, h.y));
-                art.shadow(c, 0.85f);
+                art.shadow(c, 0.95f);
+                c.scale(1.15f, 1.15f);
                 if (!g.dead) art.hero(c, h, t);
                 else {
                     c.rotate(80);

@@ -80,6 +80,11 @@ public class Hud {
         return title || menuOpen || confirmNew || helpOpen || (g != null && (g.request == Game.REQ_WAYPOINT || g.dead));
     }
 
+    /** Große Fenster offen: Spiel steht still, der Held reagiert nicht. */
+    public boolean bigWindow() {
+        return invOpen || charOpen || shopOpen || mapMode == 2;
+    }
+
     public boolean panelsOpen() {
         return invOpen || charOpen || shopOpen;
     }
@@ -107,6 +112,7 @@ public class Hud {
             shopOpen = true;
             invOpen = true;
             charOpen = false;
+            g.stopHero();
         }
         if (shopOpen && (g.depth != 0 || Game.dist(g.hero.x, g.hero.y, g.level.npcX + 0.5f, g.level.npcY + 0.5f) > 3.5f)) {
             shopOpen = false;
@@ -956,6 +962,7 @@ public class Hud {
         }
         host.click();
         Hero h = g != null ? g.hero : null;
+        if (g != null && (id == B_BAG || id == B_CHAR || id == B_MAP)) g.stopHero();
         switch (id) {
             case B_T_CONT:
                 host.continueGame();

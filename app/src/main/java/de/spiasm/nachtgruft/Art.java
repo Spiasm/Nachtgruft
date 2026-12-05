@@ -554,100 +554,383 @@ public class Art {
         c.drawLine(x0, y0, x1, y1, ps);
     }
 
-    /** Held: Krieger. Ursprung = Füße. */
+    /** Held: Krieger, ausführlich gezeichnet und animiert. Ursprung = Füße. */
     public void hero(Canvas c, Hero h, float t) {
         boolean right = faceRight(h.dir), front = faceFront(h.dir);
+        Item arm = h.equip[Item.ARMOR], helm = h.equip[Item.HELM], sh = h.equip[Item.SHIELD], wp = h.equip[Item.WEAPON];
+        Item gl = h.equip[Item.GLOVES], bo = h.equip[Item.BOOTS], belt = h.equip[Item.BELT];
         c.save();
         if (!right) c.scale(-1, 1);
-        float walk = h.walking ? (float) Math.sin(h.walkPhase * 2.2f) : 0;
-        float bob = h.walking ? Math.abs(walk) * 3 : (float) Math.sin(t * 2) * 0.8f;
-        Item arm = h.equip[Item.ARMOR], helm = h.equip[Item.HELM], sh = h.equip[Item.SHIELD], wp = h.equip[Item.WEAPON];
-        int armorCol = arm == null ? 0xFF6A4A30 : armorColor(arm);
-        int trim = arm == null ? 0xFF4A3020 : shade(armorCol, 0.6f);
-        int legCol = h.equip[Item.BOOTS] != null ? 0xFF3A3028 : 0xFF4A3A2A;
-        if (h.equip[Item.BOOTS] != null && h.equip[Item.BOOTS].base >= 2) legCol = 0xFF707478;
-        int glove = h.equip[Item.GLOVES] != null ? (h.equip[Item.GLOVES].base >= 1 ? 0xFF808488 : 0xFF5A4030) : 0xFFD0A080;
-        float hip = -46 + bob;
-        // Umhang
-        fill(0xFF6A1414);
+
+        // ---- Bewegung ----
+        float ph = h.walkPhase * 2.2f;
+        float walk = h.walking ? (float) Math.sin(ph) : 0;
+        float walkC = h.walking ? (float) Math.cos(ph) : 0;
+        float breathe = (float) Math.sin(t * 2.2f);
+        float bob = h.walking ? Math.abs(walkC) * 3.2f - 1.5f : breathe * 0.7f;
+        float atk = h.swingT > 0 ? 1f - h.swingT / 0.35f : -1f; // 0..1
+        float lunge = atk >= 0 ? (float) Math.sin(atk * Math.PI) * 5 : 0;
+        float lean = h.walking ? 5f : 0;
+        if (atk >= 0) lean += (atk < 0.35f ? -6 : 10) * (float) Math.sin(atk * Math.PI);
+        if (h.hurtT > 0) lean -= h.hurtT * 25;
+        boolean casting = h.portalT > 0;
+
+        int armorCol = arm == null ? 0xFF7A5A3A : armorColor(arm);
+        boolean metal = arm != null && arm.base >= 3;
+        boolean plate = arm != null && arm.base >= 5;
+        int tabard = 0xFF7A1418;
+        int pants = 0xFF3A3028;
+        int bootCol = bo == null ? 0xFF4A3424 : bo.base >= 2 ? 0xFF8A8E94 : bo.base == 1 ? 0xFF3A2C22 : 0xFF5A4030;
+        int gloveCol = gl == null ? 0xFFD0A07C : gl.base >= 1 ? 0xFF8A8E94 : 0xFF5A4030;
+        int skin = 0xFFD9A884, skinDark = 0xFFB07A58;
+
+        float hipY = -46 + bob;
+        float hipX = lunge * 0.6f;
+
+        // ---- Umhang (hinter dem Körper, wenn wir von vorn schauen) ----
+        if (front) cape(c, hipX, hipY, walk, t, h.walking, false);
+
+        // ---- Schildarm hinten (von vorn gesehen ist der linke Arm hinten) ----
+        float shX = hipX - 9, shY = hipY - 31;
+        if (!front) {
+            float a1 = 0.25f - walk * 0.35f;
+            arm2(c, shX, shY, a1, 0.5f, Art.shade(armorCol, 0.7f), Art.shade(gloveCol, 0.75f), metal);
+            if (sh != null) shield(c, shX - 6, shY + 16, sh, 0.75f);
+        }
+
+        // ---- Beine ----
+        leg(c, hipX - 3, hipY, walk, walkC, false, pants, bootCol, plate, bo);
+        leg(c, hipX + 4, hipY, walk, walkC, true, pants, bootCol, plate, bo);
+
+        // ---- Rumpf ----
+        c.save();
+        c.translate(hipX, hipY);
+        c.rotate(lean);
+        float sc = 1f + breathe * 0.012f;
+        // Rock / Kettenschurz
+        fill(metal ? 0xFF6A6E74 : Art.shade(armorCol, 0.8f));
         path.reset();
-        path.moveTo(-8, hip - 34);
-        path.lineTo(10, hip - 34);
-        path.lineTo(front ? -2 : 16, hip + 10 + walk * 2);
-        path.lineTo(front ? -22 : -14, hip + 8);
+        path.moveTo(-12, -4);
+        path.lineTo(12, -4);
+        path.lineTo(15 + walk * 1.5f, 10);
+        path.lineTo(-15 + walk * 1.5f, 10);
         path.close();
         c.drawPath(path, p);
-        // Beine
-        limb(c, -4, hip, -4 - walk * 12, -2, 9, shade(legCol, 0.75f));
-        limb(c, 5, hip, 5 + walk * 12, -2, 9, legCol);
-        // Schild hinten, wenn von hinten gesehen
-        if (sh != null && !front) shield(c, -14, hip - 22, sh, 0.9f);
-        // Rumpf
-        fill(armorCol);
-        rf.set(-13, hip - 36, 13, hip + 4);
-        c.drawRoundRect(rf, 7, 7, p);
-        fill(trim);
-        rf.set(-13, hip - 4, 13, hip + 3);
-        c.drawRect(rf, p); // Gürtel
-        if (arm != null && arm.base >= 3) {
-            // Kettenmuster / Plattenlinien
-            stroke(0x40000000, 1.2f);
-            for (int i = 0; i < 4; i++) c.drawLine(-11, hip - 30 + i * 7, 11, hip - 30 + i * 7, ps);
+        if (metal) {
+            stroke(0x50000000, 1);
+            for (int i = 0; i < 3; i++) c.drawLine(-13, -1 + i * 4, 13, -1 + i * 4, ps);
         }
-        fill(0x22FFFFFF);
-        rf.set(-10, hip - 34, -2, hip - 8);
-        c.drawRoundRect(rf, 4, 4, p);
-        // Kopf
-        float hy = hip - 46;
-        fill(0xFFD8A882);
-        c.drawCircle(2, hy, 10, p);
-        if (front) {
-            fill(0xFF201010);
-            c.drawCircle(6, hy - 1, 1.6f, p);
-            fill(0xFF5A3A20);
-            rf.set(-4, hy + 3, 10, hy + 9);
-            c.drawRoundRect(rf, 3, 3, p); // Bart
-        }
-        if (helm != null) helmet(c, 2, hy, helm, front);
-        else {
-            fill(0xFF4A3020);
-            rf.set(-9, hy - 11, 12, hy - 1);
-            c.drawArc(rf, 180, 180, true, p);
-        }
-        // Waffenarm
-        float sw = 0;
-        if (h.whirlT > 0) sw = -1;
-        else if (h.swingT > 0) {
-            float k = 1f - h.swingT / 0.35f;
-            sw = -2.4f + k * 3.6f;
-        } else sw = 0.35f + (h.walking ? walk * 0.3f : 0);
-        float sx = 9, sy = hip - 30;
-        if (h.whirlT > 0) {
-            float ang = (0.55f - h.whirlT) / 0.55f * 6.28f * 2;
-            // Wirbel: Waffe kreist
-            fill(0x30C0C0FF);
-            rf.set(-60, hip - 40, 60, hip + 10);
-            c.drawOval(rf, p);
-            float wx = (float) Math.cos(ang) * 50, wy = (float) Math.sin(ang) * 18;
-            limb(c, sx, sy, sx + wx * 0.3f, sy + 8 + wy * 0.3f, 7, armorCol);
-            weapon(c, sx + wx * 0.3f, sy + 8 + wy * 0.3f, (float) Math.atan2(wy, wx), wp);
+        // Wappenrock-Streifen
+        fill(tabard);
+        path.reset();
+        path.moveTo(-5, -30);
+        path.lineTo(5, -30);
+        path.lineTo(6, 12 + walk * 1.5f);
+        path.lineTo(0, 15 + walk * 1.5f);
+        path.lineTo(-6, 12 + walk * 1.5f);
+        path.close();
+        c.drawPath(path, p);
+        // Brustpanzer
+        p.setColor(0xFFFFFFFF);
+        p.setShader(new LinearGradient(-14, -38, 14, -4, Art.shade(armorCol, 1.35f), Art.shade(armorCol, 0.6f), Shader.TileMode.CLAMP));
+        path.reset();
+        path.moveTo(-15 * sc, -36);
+        path.quadTo(0, -40 * sc, 15 * sc, -36);
+        path.lineTo(12, -6);
+        path.quadTo(0, -2, -12, -6);
+        path.close();
+        c.drawPath(path, p);
+        p.setShader(null);
+        if (plate) {
+            stroke(0x60000000, 1.3f);
+            c.drawLine(0, -37, 0, -6, ps);
+            rf.set(-12, -34, 12, -14);
+            c.drawArc(rf, 20, 140, false, ps);
+            stroke(0x50FFFFFF, 1.2f);
+            c.drawLine(-9, -33, -3, -20, ps);
+        } else if (metal) {
+            fill(0x30000000);
+            for (int yy = -34; yy < -6; yy += 3)
+                for (int xx = -12 + (yy & 2); xx < 12; xx += 4) c.drawCircle(xx, yy, 0.8f, p);
         } else {
-            float ax = sx + (float) Math.sin(sw) * 20, ay = sy + (float) Math.cos(sw) * 20;
-            limb(c, sx, sy, ax, ay, 7, armorCol);
-            fill(glove);
-            c.drawCircle(ax, ay, 4.5f, p);
-            weapon(c, ax, ay, sw - 1.57f + 0.2f, wp);
+            stroke(0x60301808, 1);
+            c.drawLine(-10, -30, -9, -8, ps);
+            c.drawLine(10, -30, 9, -8, ps);
+            stroke(0x40000000, 0.8f);
+            for (int i = 0; i < 5; i++) c.drawLine(-3, -30 + i * 5, 3, -30 + i * 5, ps);
         }
-        // anderer Arm + Schild vorne
-        if (sh != null && front) shield(c, -12, hip - 20, sh, 1f);
-        else {
-            limb(c, -10, hip - 30, -14 - walk * 4, hip - 10, 7, shade(armorCol, 0.8f));
+        // Wappen auf der Brust (Rabe)
+        if (front) {
+            fill(tabard);
+            rf.set(-5, -30, 5, -18);
+            c.drawRoundRect(rf, 2, 2, p);
+            fill(0xFF1A1414);
+            path.reset();
+            path.moveTo(-3, -22);
+            path.lineTo(0, -27);
+            path.lineTo(3, -22);
+            path.lineTo(0, -24);
+            path.close();
+            c.drawPath(path, p);
         }
-        // Verletzt: roter Blitz
+        // Gürtel mit Schnalle und Tasche
+        fill(belt != null && belt.base >= 2 ? 0xFF5A5650 : 0xFF3A2414);
+        rf.set(-13, -9, 13, -3);
+        c.drawRect(rf, p);
+        fill(0xFFD0A840);
+        rf.set(-2.5f, -9.5f, 2.5f, -2.5f);
+        c.drawRect(rf, p);
+        fill(0xFF3A2414);
+        rf.set(-1, -8, 1, -4);
+        c.drawRect(rf, p);
+        fill(0xFF5A3A20);
+        rf.set(7, -5, 13, 3);
+        c.drawRoundRect(rf, 2, 2, p);
+        // Hals
+        fill(skinDark);
+        rf.set(-3.5f, -44, 3.5f, -36);
+        c.drawRect(rf, p);
+        // Schulterstücke
+        for (int s = -1; s <= 1; s += 2) {
+            if (s == -1 && !front) continue;
+            int pc = metal ? Art.shade(armorCol, 1.15f) : Art.shade(armorCol, 0.9f);
+            fill(pc);
+            rf.set(s * 13 - 8, -41, s * 13 + 8, -29);
+            c.drawArc(rf, 180, 180, true, p);
+            if (metal) {
+                stroke(0x60000000, 1);
+                rf.set(s * 13 - 6, -38, s * 13 + 6, -31);
+                c.drawArc(rf, 180, 180, false, ps);
+                fill(0xFFD0C080);
+                c.drawCircle(s * 13, -36, 1.3f, p);
+            }
+        }
+        // ---- Kopf ----
+        head(c, 1, -52, front, helm, skin, skinDark, t);
         c.restore();
-        if (h.hurtT > 0) {
-            fill(Color.argb((int) (h.hurtT * 300), 255, 0, 0));
-            rf.set(-18, -100, 18, 0);
+
+        // Umhang von hinten über den Rücken
+        if (!front) cape(c, hipX, hipY, walk, t, h.walking, true);
+
+        // ---- Waffenarm ----
+        c.save();
+        c.translate(hipX, hipY);
+        c.rotate(lean);
+        float ax = 12, ay = -33;
+        if (casting) {
+            arm2(c, ax, ay, -2.6f, -0.3f, armorCol, gloveCol, metal);
+            fill(Color.argb(150 + (int) (Math.sin(t * 12) * 60), 120, 170, 255));
+            c.drawCircle(ax + 4, ay - 34, 7, p);
+        } else if (h.whirlT > 0) {
+            float k = (0.55f - h.whirlT) / 0.55f;
+            float ang = k * 6.28f * 2;
+            fill(0x28C8D0FF);
+            rf.set(-62, -20, 62, 22);
+            c.drawOval(rf, p);
+            stroke(0x60E0E8FF, 3);
+            rf.set(-56, -16, 56, 18);
+            c.drawArc(rf, (float) Math.toDegrees(ang) - 120, 110, false, ps);
+            float hx = (float) Math.cos(ang) * 16, hy = (float) Math.sin(ang) * 6;
+            limb(c, ax, ay, hx, ay + 10 + hy, 7, armorCol);
+            fill(gloveCol);
+            c.drawCircle(hx, ay + 10 + hy, 4.5f, p);
+            weapon(c, hx, ay + 10 + hy, (float) Math.atan2(hy * 3, hx), wp);
+        } else {
+            // Schulterwinkel: hängt locker, schwingt beim Gehen, holt beim Schlag aus
+            float sa, ea;
+            if (atk >= 0) {
+                if (atk < 0.3f) {
+                    float k = atk / 0.3f;
+                    sa = 0.3f - k * 2.9f;
+                    ea = 0.4f + k * 0.6f;
+                } else {
+                    float k = (atk - 0.3f) / 0.7f;
+                    k = 1 - (1 - k) * (1 - k);
+                    sa = -2.6f + k * 4.0f;
+                    ea = 1.0f - k * 0.9f;
+                }
+            } else {
+                sa = 0.25f + walk * 0.35f;
+                ea = 0.55f;
+            }
+            float ex = ax + (float) Math.sin(sa) * 13, ey = ay + (float) Math.cos(sa) * 13;
+            float hx = ex + (float) Math.sin(sa + ea) * 12, hy = ey + (float) Math.cos(sa + ea) * 12;
+            // Schwungspur
+            if (atk >= 0.3f && atk < 0.95f) {
+                stroke(Color.argb((int) (120 * (1 - atk)), 230, 235, 255), 10);
+                rf.set(ax - 44, ay - 44, ax + 44, ay + 44);
+                c.drawArc(rf, -115, 155 * Math.min(1, (atk - 0.3f) / 0.5f), false, ps);
+            }
+            limb(c, ax, ay, ex, ey, 7.5f, Art.shade(armorCol, metal ? 1.05f : 0.95f));
+            if (metal) {
+                fill(Art.shade(armorCol, 1.2f));
+                c.drawCircle(ex, ey, 3.8f, p);
+            }
+            limb(c, ex, ey, hx, hy, 6.5f, gl != null ? gloveCol : Art.shade(armorCol, 0.9f));
+            fill(gloveCol);
+            c.drawCircle(hx, hy, 4.2f, p);
+            float off = -1.9f;
+            if (atk >= 0.3f) off = -1.9f + Math.min(1f, (atk - 0.3f) / 0.5f) * 1.6f;
+            weapon(c, hx, hy, (float) (Math.PI / 2 - sa) + off, wp);
+        }
+        c.restore();
+
+        // ---- Schildarm vorne ----
+        if (front) {
+            float a1 = 0.35f - walk * 0.35f;
+            arm2(c, shX + hipX * 0, shY, a1, 0.7f, Art.shade(armorCol, 0.92f), gloveCol, metal);
+            if (sh != null) shield(c, shX - 3, shY + 17, sh, 1f);
+        }
+        c.restore();
+    }
+
+    private void cape(Canvas c, float hx, float hy, float walk, float t, boolean walking, boolean overBack) {
+        float wave = (float) Math.sin(t * 3) * 2 + (walking ? walk * 3 : 0);
+        float flow = walking ? 8 : 2;
+        p.setColor(0xFFFFFFFF);
+        p.setShader(new LinearGradient(0, hy - 36, 0, hy + 30, overBack ? 0xFF8A1A1A : 0xFF5A0C0C, 0xFF3A0808, Shader.TileMode.CLAMP));
+        path.reset();
+        path.moveTo(hx - 12, hy - 37);
+        path.lineTo(hx + 12, hy - 37);
+        path.quadTo(hx + 14 - flow, hy - 5, hx + 8 - flow * 1.6f + wave, hy + 30);
+        path.lineTo(hx + 2 - flow * 1.6f + wave * 0.5f, hy + 27);
+        path.lineTo(hx - 5 - flow * 1.6f + wave, hy + 31);
+        path.lineTo(hx - 12 - flow * 1.6f, hy + 26 + wave * 0.5f);
+        path.quadTo(hx - 16 - flow * 0.5f, hy - 5, hx - 12, hy - 37);
+        path.close();
+        c.drawPath(path, p);
+        p.setShader(null);
+        stroke(0x40000000, 1.2f);
+        c.drawLine(hx - 2, hy - 34, hx - 4 - flow + wave * 0.6f, hy + 26, ps);
+        c.drawLine(hx + 6, hy - 34, hx + 3 - flow + wave * 0.6f, hy + 26, ps);
+        if (overBack) {
+            fill(0xFFD0A840);
+            c.drawCircle(hx - 9, hy - 35, 2, p);
+            c.drawCircle(hx + 9, hy - 35, 2, p);
+        }
+    }
+
+    /** Bein mit Knie: Oberschenkel, Unterschenkel, Stiefel. */
+    private void leg(Canvas c, float hx, float hy, float walk, float walkC, boolean frontLeg, int pants, int boot, boolean plate, Item bo) {
+        float sgn = frontLeg ? 1 : -1;
+        float thigh = walk * 0.55f * sgn;
+        float bend = Math.max(0, (float) Math.sin(Math.asin(Math.max(-1, Math.min(1, walk))) * sgn + 1.3f)) * 0.0f;
+        bend = Math.max(0, -walkC * sgn) * 0.9f + 0.05f;
+        float kx = hx + (float) Math.sin(thigh) * 22, ky = hy + (float) Math.cos(thigh) * 22;
+        float sa = thigh - bend;
+        float fx = kx + (float) Math.sin(sa) * 22, fy = ky + (float) Math.cos(sa) * 22;
+        float f = frontLeg ? 1f : 0.72f;
+        limb(c, hx, hy, kx, ky, 8.5f, Art.shade(pants, f));
+        limb(c, kx, ky, fx, fy - 4, 7.5f, Art.shade(plate ? 0xFF8A8E94 : boot, f));
+        if (plate || (bo != null && bo.base >= 2)) {
+            fill(Art.shade(0xFFA0A4AA, f));
+            c.drawCircle(kx, ky, 4.6f, p);
+        }
+        // Stiefel
+        fill(Art.shade(boot, f));
+        path.reset();
+        path.moveTo(fx - 4.5f, fy - 9);
+        path.lineTo(fx + 3.5f, fy - 9);
+        path.lineTo(fx + 4, fy - 4);
+        path.quadTo(fx + 11, fy - 3, fx + 11, fy + 0.5f);
+        path.lineTo(fx - 5, fy + 0.5f);
+        path.close();
+        c.drawPath(path, p);
+        fill(0xFF1A1410);
+        rf.set(fx - 5, fy - 0.5f, fx + 11.5f, fy + 1.5f);
+        c.drawRect(rf, p);
+        stroke(Art.shade(boot, f * 0.7f), 1.5f);
+        c.drawLine(fx - 5, fy - 8, fx + 4, fy - 8, ps);
+    }
+
+    /** Arm mit Ellbogen. sa = Schulterwinkel, ea = Ellbogenbeugung. */
+    private void arm2(Canvas c, float sx, float sy, float sa, float ea, int sleeve, int hand, boolean metal) {
+        float ex = sx + (float) Math.sin(sa) * 13, ey = sy + (float) Math.cos(sa) * 13;
+        float hx = ex + (float) Math.sin(sa + ea) * 12, hy = ey + (float) Math.cos(sa + ea) * 12;
+        limb(c, sx, sy, ex, ey, 7.5f, sleeve);
+        if (metal) {
+            fill(Art.shade(sleeve, 1.2f));
+            c.drawCircle(ex, ey, 3.6f, p);
+        }
+        limb(c, ex, ey, hx, hy, 6.5f, Art.shade(sleeve, 0.9f));
+        fill(hand);
+        c.drawCircle(hx, hy, 4.2f, p);
+    }
+
+    private void head(Canvas c, float x, float y, boolean front, Item helm, int skin, int skinDark, float t) {
+        // Haare hinten
+        fill(0xFF3A2414);
+        c.drawCircle(x - 1, y - 1, 11.5f, p);
+        // Gesicht
+        p.setColor(0xFFFFFFFF);
+        p.setShader(new LinearGradient(x - 8, y - 10, x + 10, y + 10, Art.shade(skin, 1.08f), skinDark, Shader.TileMode.CLAMP));
+        if (front) {
+            rf.set(x - 9, y - 11, x + 11, y + 11);
+            c.drawOval(rf, p);
+        } else {
+            rf.set(x - 10, y - 11, x + 8, y + 10);
+            c.drawOval(rf, p);
+        }
+        p.setShader(null);
+        if (front) {
+            // Ohr
+            fill(skinDark);
+            rf.set(x - 9, y - 3, x - 4, y + 4);
+            c.drawOval(rf, p);
+            // Auge mit Brauen
+            fill(0xFFF0E8E0);
+            rf.set(x + 3, y - 3.5f, x + 8.5f, y);
+            c.drawOval(rf, p);
+            fill(0xFF2A3A5A);
+            c.drawCircle(x + 6.3f, y - 1.7f, 1.5f, p);
+            fill(0xFF101010);
+            c.drawCircle(x + 6.5f, y - 1.7f, 0.7f, p);
+            stroke(0xFF3A2414, 1.8f);
+            c.drawLine(x + 2.5f, y - 5.5f, x + 9, y - 4.5f, ps);
+            // Nase
+            fill(skinDark);
+            path.reset();
+            path.moveTo(x + 9, y - 2);
+            path.lineTo(x + 12.5f, y + 3.5f);
+            path.lineTo(x + 9, y + 4);
+            path.close();
+            c.drawPath(path, p);
+            // Bart
+            fill(0xFF4A2E18);
+            path.reset();
+            path.moveTo(x - 4, y + 2);
+            path.quadTo(x + 2, y + 5, x + 11, y + 5);
+            path.quadTo(x + 11, y + 13, x + 4, y + 15);
+            path.quadTo(x - 4, y + 14, x - 6, y + 6);
+            path.close();
+            c.drawPath(path, p);
+            fill(0xFF6A2A20);
+            rf.set(x + 4, y + 6.5f, x + 9, y + 8.5f);
+            c.drawRect(rf, p);
+            // Narbe
+            stroke(0x90A05040, 1);
+            c.drawLine(x + 2, y - 7, x + 5, y + 1, ps);
+        } else {
+            fill(0xFF3A2414);
+            rf.set(x - 11, y - 12, x + 9, y + 10);
+            c.drawOval(rf, p);
+            stroke(0x40000000, 1);
+            for (int i = 0; i < 4; i++) c.drawLine(x - 6 + i * 3.5f, y - 10, x - 7 + i * 3.5f, y + 7, ps);
+            fill(skinDark);
+            rf.set(x + 6, y - 3, x + 10, y + 4);
+            c.drawOval(rf, p);
+        }
+        if (helm != null) helmet(c, x, y, helm, front);
+        else if (front) {
+            fill(0xFF3A2414);
+            rf.set(x - 10, y - 13, x + 11, y - 3);
+            c.drawArc(rf, 180, 180, true, p);
+            path.reset();
+            path.moveTo(x - 10, y - 8);
+            path.lineTo(x - 11, y + 6);
+            path.lineTo(x - 6, y - 4);
+            path.close();
+            c.drawPath(path, p);
         }
     }
 

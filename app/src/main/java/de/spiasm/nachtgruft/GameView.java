@@ -51,7 +51,8 @@ public class GameView extends View {
         clock += dt;
         Game g = game;
         if (g != null && !hud.title) {
-            boolean paused = hud.menuOpen || hud.helpOpen || hud.confirmNew || g.request == Game.REQ_WAYPOINT;
+            boolean paused = hud.menuOpen || hud.helpOpen || hud.confirmNew || g.request == Game.REQ_WAYPOINT || hud.bigWindow();
+            if (paused) holding = false;
             if (!paused) {
                 // Finger gehalten: Ziel nachführen
                 if (holding && !uiTouch && !pinching) {
@@ -96,7 +97,10 @@ public class GameView extends View {
                 holdT = 0;
                 holdRepeat = 0;
                 uiTouch = hud.press(downX, downY);
-                if (!uiTouch && game != null && !hud.title) worldTap(downX, downY);
+                if (!uiTouch && game != null && !hud.title) {
+                    if (hud.mapMode == 2 && !hud.panelsOpen()) hud.mapMode = 1; // Tippen schließt die große Karte
+                    else if (!hud.bigWindow()) worldTap(downX, downY);
+                }
                 break;
             }
             case MotionEvent.ACTION_POINTER_DOWN:
