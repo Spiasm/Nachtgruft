@@ -72,12 +72,12 @@ public class MainActivity extends Activity implements Hud.Host, GameView.Host {
     public void onBackPressed() {
         Hud h = view.hud;
         if (h.title) {
-            if (h.confirmNew) h.confirmNew = false;
+            if (h.confirmNew || h.chooseHero) h.confirmNew = h.chooseHero = false;
             else super.onBackPressed();
             return;
         }
-        if (h.menuOpen || h.helpOpen || h.confirmNew) {
-            h.menuOpen = h.helpOpen = h.confirmNew = false;
+        if (h.menuOpen || h.helpOpen || h.confirmNew || h.chooseHero) {
+            h.menuOpen = h.helpOpen = h.confirmNew = h.chooseHero = false;
             return;
         }
         if (view.game != null && view.game.request == Game.REQ_WAYPOINT) {
@@ -113,8 +113,8 @@ public class MainActivity extends Activity implements Hud.Host, GameView.Host {
     }
 
     @Override
-    public void newGame() {
-        Game g = new Game(System.currentTimeMillis());
+    public void newGame(boolean female) {
+        Game g = new Game(System.currentTimeMillis(), female);
         view.setGame(g);
         view.hud.title = false;
         view.hud.closeAll();
@@ -136,12 +136,19 @@ public class MainActivity extends Activity implements Hud.Host, GameView.Host {
             g = null;
         }
         if (g == null) {
-            newGame();
+            view.hud.chooseHero = true;
             return;
         }
         view.setGame(g);
         view.hud.title = false;
         view.hud.closeAll();
+    }
+
+    @Override
+    public void quit() {
+        save();
+        prefs.edit().putFloat("zoom", view.ren.userZoom).apply();
+        finishAndRemoveTask();
     }
 
     @Override

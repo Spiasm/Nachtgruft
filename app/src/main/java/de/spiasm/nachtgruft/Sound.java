@@ -10,7 +10,7 @@ import java.util.HashSet;
 
 /** Spielt die erzeugten Töne ab, dazu ein leises Grundrauschen je nach Ort. */
 public class Sound {
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
     private final SoundPool pool;
     private final int[] ids = new int[Synth.COUNT];
     private final HashSet<Integer> ready = new HashSet<>();

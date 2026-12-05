@@ -557,6 +557,7 @@ public class Art {
     /** Held: Krieger, ausführlich gezeichnet und animiert. Ursprung = Füße. */
     public void hero(Canvas c, Hero h, float t) {
         boolean right = faceRight(h.dir), front = faceFront(h.dir);
+        fem = h.female;
         Item arm = h.equip[Item.ARMOR], helm = h.equip[Item.HELM], sh = h.equip[Item.SHIELD], wp = h.equip[Item.WEAPON];
         Item gl = h.equip[Item.GLOVES], bo = h.equip[Item.BOOTS], belt = h.equip[Item.BELT];
         c.save();
@@ -634,10 +635,12 @@ public class Art {
         p.setColor(0xFFFFFFFF);
         p.setShader(new LinearGradient(-14, -38, 14, -4, Art.shade(armorCol, 1.35f), Art.shade(armorCol, 0.6f), Shader.TileMode.CLAMP));
         path.reset();
-        path.moveTo(-15 * sc, -36);
-        path.quadTo(0, -40 * sc, 15 * sc, -36);
-        path.lineTo(12, -6);
-        path.quadTo(0, -2, -12, -6);
+        float sw2 = fem ? 13 : 15, ww = fem ? 10 : 12;
+        path.moveTo(-sw2 * sc, -36);
+        path.quadTo(0, -40 * sc, sw2 * sc, -36);
+        if (fem) path.quadTo(ww + 2, -20, ww, -6);
+        else path.lineTo(ww, -6);
+        path.quadTo(0, -2, -ww, -6);
         path.close();
         c.drawPath(path, p);
         p.setShader(null);
@@ -710,7 +713,10 @@ public class Art {
         c.restore();
 
         // Umhang von hinten über den Rücken
-        if (!front) cape(c, hipX, hipY, walk, t, h.walking, true);
+        if (!front) {
+            cape(c, hipX, hipY, walk, t, h.walking, true);
+            if (fem && (helm == null || helm.base < 4)) braid(c, hipX + 1, hipY - 46 + 6, walk, t);
+        }
 
         // ---- Waffenarm ----
         c.save();
@@ -857,15 +863,29 @@ public class Art {
         c.drawCircle(hx, hy, 4.2f, p);
     }
 
+    private boolean fem;
+
     private void head(Canvas c, float x, float y, boolean front, Item helm, int skin, int skinDark, float t) {
+        int hair = fem ? 0xFF6A2A12 : 0xFF3A2414;
         // Haare hinten
-        fill(0xFF3A2414);
+        fill(hair);
         c.drawCircle(x - 1, y - 1, 11.5f, p);
+        if (fem) {
+            // lange Haare bis auf die Schultern
+            path.reset();
+            path.moveTo(x - 11, y - 4);
+            path.quadTo(x - 15, y + 12, x - 10, y + 20);
+            path.lineTo(x - 2, y + 16);
+            path.lineTo(x - 2, y);
+            path.close();
+            c.drawPath(path, p);
+        }
         // Gesicht
         p.setColor(0xFFFFFFFF);
         p.setShader(new LinearGradient(x - 8, y - 10, x + 10, y + 10, Art.shade(skin, 1.08f), skinDark, Shader.TileMode.CLAMP));
         if (front) {
-            rf.set(x - 9, y - 11, x + 11, y + 11);
+            if (fem) rf.set(x - 8, y - 10.5f, x + 10.5f, y + 10);
+            else rf.set(x - 9, y - 11, x + 11, y + 11);
             c.drawOval(rf, p);
         } else {
             rf.set(x - 10, y - 11, x + 8, y + 10);
@@ -881,37 +901,54 @@ public class Art {
             fill(0xFFF0E8E0);
             rf.set(x + 3, y - 3.5f, x + 8.5f, y);
             c.drawOval(rf, p);
-            fill(0xFF2A3A5A);
+            fill(fem ? 0xFF3A6A3A : 0xFF2A3A5A);
             c.drawCircle(x + 6.3f, y - 1.7f, 1.5f, p);
             fill(0xFF101010);
             c.drawCircle(x + 6.5f, y - 1.7f, 0.7f, p);
-            stroke(0xFF3A2414, 1.8f);
-            c.drawLine(x + 2.5f, y - 5.5f, x + 9, y - 4.5f, ps);
+            if (fem) {
+                stroke(0xFF1A1010, 1.2f);
+                c.drawLine(x + 2.8f, y - 3.6f, x + 9, y - 3.4f, ps);
+                c.drawLine(x + 8.6f, y - 3.5f, x + 10.2f, y - 4.8f, ps);
+                stroke(hair, 1.2f);
+                c.drawLine(x + 3, y - 6, x + 8.5f, y - 5.8f, ps);
+            } else {
+                stroke(0xFF3A2414, 1.8f);
+                c.drawLine(x + 2.5f, y - 5.5f, x + 9, y - 4.5f, ps);
+            }
             // Nase
             fill(skinDark);
             path.reset();
             path.moveTo(x + 9, y - 2);
-            path.lineTo(x + 12.5f, y + 3.5f);
-            path.lineTo(x + 9, y + 4);
+            path.lineTo(fem ? x + 11.2f : x + 12.5f, y + 3);
+            path.lineTo(x + 9, y + 3.5f);
             path.close();
             c.drawPath(path, p);
-            // Bart
-            fill(0xFF4A2E18);
-            path.reset();
-            path.moveTo(x - 4, y + 2);
-            path.quadTo(x + 2, y + 5, x + 11, y + 5);
-            path.quadTo(x + 11, y + 13, x + 4, y + 15);
-            path.quadTo(x - 4, y + 14, x - 6, y + 6);
-            path.close();
-            c.drawPath(path, p);
-            fill(0xFF6A2A20);
-            rf.set(x + 4, y + 6.5f, x + 9, y + 8.5f);
-            c.drawRect(rf, p);
-            // Narbe
-            stroke(0x90A05040, 1);
-            c.drawLine(x + 2, y - 7, x + 5, y + 1, ps);
+            if (fem) {
+                // Lippen und Wange
+                fill(0xFFA8483C);
+                rf.set(x + 5, y + 5.5f, x + 9.5f, y + 7.8f);
+                c.drawOval(rf, p);
+                fill(0x30E06060);
+                c.drawCircle(x + 4, y + 2.5f, 2.6f, p);
+            } else {
+                // Bart
+                fill(0xFF4A2E18);
+                path.reset();
+                path.moveTo(x - 4, y + 2);
+                path.quadTo(x + 2, y + 5, x + 11, y + 5);
+                path.quadTo(x + 11, y + 13, x + 4, y + 15);
+                path.quadTo(x - 4, y + 14, x - 6, y + 6);
+                path.close();
+                c.drawPath(path, p);
+                fill(0xFF6A2A20);
+                rf.set(x + 4, y + 6.5f, x + 9, y + 8.5f);
+                c.drawRect(rf, p);
+                // Narbe
+                stroke(0x90A05040, 1);
+                c.drawLine(x + 2, y - 7, x + 5, y + 1, ps);
+            }
         } else {
-            fill(0xFF3A2414);
+            fill(hair);
             rf.set(x - 11, y - 12, x + 9, y + 10);
             c.drawOval(rf, p);
             stroke(0x40000000, 1);
@@ -922,7 +959,7 @@ public class Art {
         }
         if (helm != null) helmet(c, x, y, helm, front);
         else if (front) {
-            fill(0xFF3A2414);
+            fill(hair);
             rf.set(x - 10, y - 13, x + 11, y - 3);
             c.drawArc(rf, 180, 180, true, p);
             path.reset();
@@ -931,7 +968,30 @@ public class Art {
             path.lineTo(x - 6, y - 4);
             path.close();
             c.drawPath(path, p);
+            if (fem) {
+                // Pony
+                path.reset();
+                path.moveTo(x - 2, y - 12);
+                path.quadTo(x + 9, y - 12, x + 11, y - 5);
+                path.lineTo(x + 4, y - 7);
+                path.close();
+                c.drawPath(path, p);
+            }
         }
+    }
+
+    /** Zopf über dem Rücken (Kriegerin von hinten). */
+    private void braid(Canvas c, float x, float y, float walk, float t) {
+        int hair = 0xFF6A2A12;
+        float sway = (float) Math.sin(t * 2.5f) * 1.5f + walk * 2;
+        for (int i = 0; i < 7; i++) {
+            float yy = y + i * 5.2f, xx = x + sway * i / 6f;
+            fill(Art.shade(hair, i % 2 == 0 ? 1f : 0.8f));
+            rf.set(xx - 3.6f + i * 0.2f, yy - 3, xx + 3.6f - i * 0.2f, yy + 3.4f);
+            c.drawOval(rf, p);
+        }
+        fill(0xFFD0A840);
+        c.drawCircle(x + sway, y + 37, 2, p);
     }
 
     static int armorColor(Item a) {

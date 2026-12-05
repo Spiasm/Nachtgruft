@@ -19,7 +19,9 @@ public class Hud {
     public interface Host {
         void save();
 
-        void newGame();
+        void newGame(boolean female);
+
+        void quit();
 
         void continueGame();
 
@@ -36,7 +38,8 @@ public class Hud {
             B_DET_WEAR = 16, B_DET_DROP = 17, B_DET_SELL = 18, B_DET_BUY = 19, B_DET_UNWEAR = 20, B_DET_CLOSE = 21,
             B_WP = 22, B_WP_CANCEL = 23, B_RESUME = 24, B_FXM = 25, B_FXP = 26, B_AMBM = 27, B_AMBP = 28, B_NEW = 29,
             B_NEW_YES = 30, B_NEW_NO = 31, B_T_CONT = 32, B_T_NEW = 33, B_RESPAWN = 34, B_CLOSE = 35, B_HELP = 36,
-            B_ZOOMM = 37, B_ZOOMP = 38, B_HELP_CLOSE = 39, B_SHOP_CLOSE = 40;
+            B_ZOOMM = 37, B_ZOOMP = 38, B_HELP_CLOSE = 39, B_SHOP_CLOSE = 40,
+            B_PICK_M = 41, B_PICK_F = 42, B_QUIT = 43, B_PICK_BACK = 44;
 
     static class Btn {
         RectF r;
@@ -53,7 +56,7 @@ public class Hud {
     private float u;
 
     public boolean title = true;
-    public boolean invOpen, charOpen, shopOpen, menuOpen, confirmNew, helpOpen;
+    public boolean invOpen, charOpen, shopOpen, menuOpen, confirmNew, helpOpen, chooseHero;
     public int mapMode = 1;
     // Detailansicht: Quelle 0 = Tasche, 1 = angelegt, 2 = Händler
     private int detSrc = -1, detIdx = -1;
@@ -77,7 +80,7 @@ public class Hud {
     }
 
     public boolean modal() {
-        return title || menuOpen || confirmNew || helpOpen || (g != null && (g.request == Game.REQ_WAYPOINT || g.dead));
+        return title || menuOpen || confirmNew || helpOpen || chooseHero || (g != null && (g.request == Game.REQ_WAYPOINT || g.dead));
     }
 
     /** Große Fenster offen: Spiel steht still, der Held reagiert nicht. */
@@ -90,7 +93,7 @@ public class Hud {
     }
 
     public void closeAll() {
-        invOpen = charOpen = shopOpen = menuOpen = confirmNew = helpOpen = false;
+        invOpen = charOpen = shopOpen = menuOpen = confirmNew = helpOpen = chooseHero = false;
         detSrc = -1;
     }
 
@@ -132,6 +135,7 @@ public class Hud {
         if (menuOpen) drawMenu(c);
         if (confirmNew) drawConfirm(c);
         if (helpOpen) drawHelp(c);
+        if (chooseHero) drawChoose(c, t);
     }
 
     private void btn(RectF r, int id, int arg) {
@@ -304,14 +308,42 @@ public class Hud {
 
     // ---------- untere Leiste ----------
 
+    // Steuerkreuz
+    public float padCx, padCy, padR, padDx, padDy;
+    public boolean padVisible, padDown;
+
+    public boolean padHit(float x, float y) {
+        if (!padVisible) return false;
+        float dx = x - padCx, dy = y - padCy;
+        return dx * dx + dy * dy <= padR * padR * 1.3f;
+    }
+
+    /** Fingerposition auf dem Steuerkreuz -> Richtung (8 Richtungen). */
+    public void padTouch(float x, float y) {
+        float dx = x - padCx, dy = y - padCy;
+        float d = (float) Math.sqrt(dx * dx + dy * dy);
+        if (d < padR * 0.15f) {
+            padDx = padDy = 0;
+            return;
+        }
+        double a = Math.atan2(dy, dx);
+        a = Math.round(a / (Math.PI / 4)) * (Math.PI / 4);
+        padDx = (float) Math.cos(a);
+        padDy = (float) Math.sin(a);
+    }
+
     private void drawBar(Canvas c, float t) {
         Hero h = g.hero;
-        float r = 10.5f * u;
+        float r = 10.5f * u, mr = 8.5f * u;
         float ly = H - r - 1.5f * u;
-        if (!(charOpen || shopOpen)) orb(c, r + 1.5f * u, ly, r, h.life / h.maxLife, 0xFFD02018, 0xFF5A0806, (int) Math.ceil(h.life) + "/" + h.maxLife, t);
-        if (!invOpen) orb(c, W - r - 1.5f * u, ly, r, h.mana / h.maxMana, 0xFF2848E0, 0xFF0A1450, (int) h.mana + "/" + h.maxMana, t);
+        boolean leftFree = !(charOpen || shopOpen);
+        if (leftFree) {
+            orb(c, r + 1.5f * u, ly, r, h.life / h.maxLife, 0xFFD02018, 0xFF5A0806, (int) Math.ceil(h.life) + "/" + h.maxLife, t);
+            orb(c, 2 * r + 3 * u + mr, H - mr - 1.5f * u, mr, h.mana / h.maxMana, 0xFF2848E0, 0xFF0A1450, (int) h.mana + "/" + h.maxMana, t);
+        }
+        float bx = 2 * r + 2 * mr + 10 * u; // erster Knopf nach den Kugeln
         // Erfahrung
-        float x0 = 26 * u, x1 = W - 26 * u;
+        float x0 = bx - 5 * u, x1 = W - 42 * u;
         if (!(charOpen || shopOpen || invOpen)) {
             float xy = H - 2.2f * u;
             rf.set(x0, xy, x1, xy + 1.2f * u);
@@ -323,35 +355,85 @@ public class Hud {
             p.setColor(0xFFC8A040);
             c.drawRect(rf, p);
         }
-        if (!(charOpen || shopOpen)) {
-            // Tränke links
-            roundBtn(c, 29 * u, H - 9.5f * u, 6.2f * u, B_HP, "", 0xFF7A1010, t);
-            ren.art.potion(c, 29 * u, H - 6 * u, 0.32f * u, true);
-            text(c, String.valueOf(h.hpPots), 33.5f * u, H - 4.5f * u, 3.2f * u, 0xFFFFFFFF, Paint.Align.CENTER, true);
-            roundBtn(c, 44 * u, H - 9.5f * u, 6.2f * u, B_MP, "", 0xFF101A7A, t);
-            ren.art.potion(c, 44 * u, H - 6 * u, 0.32f * u, false);
-            text(c, String.valueOf(h.mpPots), 48.5f * u, H - 4.5f * u, 3.2f * u, 0xFFFFFFFF, Paint.Align.CENTER, true);
-            // Portal
-            roundBtn(c, 59 * u, H - 9.5f * u, 6.2f * u, B_PORTAL, "", 0xFF1A2A5A, t);
-            portalIcon(c, 59 * u, H - 9.5f * u, 3.6f * u, t, h.portalT > 0);
-            text(c, "Portal", 59 * u, H - 1.2f * u, 2.2f * u, DIM, Paint.Align.CENTER, false);
+        if (leftFree) {
+            // Tränke und Portal
+            float y = H - 9.5f * u;
+            roundBtn(c, bx, y, 6.2f * u, B_HP, "", 0xFF7A1010, t);
+            ren.art.potion(c, bx, H - 6 * u, 0.32f * u, true);
+            text(c, String.valueOf(h.hpPots), bx + 4.5f * u, H - 4.5f * u, 3.2f * u, 0xFFFFFFFF, Paint.Align.CENTER, true);
+            roundBtn(c, bx + 15 * u, y, 6.2f * u, B_MP, "", 0xFF101A7A, t);
+            ren.art.potion(c, bx + 15 * u, H - 6 * u, 0.32f * u, false);
+            text(c, String.valueOf(h.mpPots), bx + 19.5f * u, H - 4.5f * u, 3.2f * u, 0xFFFFFFFF, Paint.Align.CENTER, true);
+            roundBtn(c, bx + 30 * u, y, 6.2f * u, B_PORTAL, "", 0xFF1A2A5A, t);
+            portalIcon(c, bx + 30 * u, y, 3.6f * u, t, h.portalT > 0);
+            text(c, "Portal", bx + 30 * u, H - 1.2f * u, 2.2f * u, DIM, Paint.Align.CENTER, false);
         }
+        padVisible = !invOpen && !g.dead;
         if (!invOpen) {
-            // Fähigkeiten rechts
-            float sx1 = W - 29.5f * u, sx2 = W - 46 * u, sy = H - 10 * u, sr = 7.2f * u;
+            // Steuerkreuz rechts unten
+            padR = 15 * u;
+            padCx = W - padR - 2 * u;
+            padCy = H - padR - 2 * u;
+            drawPad(c);
+            // Fähigkeiten im Bogen um das Steuerkreuz
+            float sr = 7f * u, dist = padR + sr + 2.5f * u;
+            float sx1 = padCx - dist, sy1 = padCy + 2 * u;
+            float sx2 = padCx - dist * 0.72f, sy2 = padCy - dist * 0.72f;
             boolean town = g.depth == 0;
-            roundBtn(c, sx1, sy, sr, B_WHIRL, "", town ? 0xFF2A2A2A : 0xFF4A3020, t);
-            whirlIcon(c, sx1, sy, sr * 0.6f, t);
-            text(c, "Wirbel", sx1, H - 0.9f * u, 2.2f * u, h.mana >= Game.WHIRL_COST && !town ? TEXT : 0xFF806050, Paint.Align.CENTER, false);
-            roundBtn(c, sx2, sy, sr, B_SHOUT, "", town ? 0xFF2A2A2A : 0xFF4A2A10, t);
-            shoutIcon(c, sx2, sy, sr * 0.6f);
-            text(c, "Schrei", sx2, H - 0.9f * u, 2.2f * u, h.mana >= Game.SHOUT_COST && !town ? TEXT : 0xFF806050, Paint.Align.CENTER, false);
+            roundBtn(c, sx1, sy1, sr, B_WHIRL, "", town ? 0xFF2A2A2A : 0xFF4A3020, t);
+            whirlIcon(c, sx1, sy1, sr * 0.6f, t);
+            text(c, "Wirbel", sx1, sy1 + sr + 2.6f * u, 2.2f * u, h.mana >= Game.WHIRL_COST && !town ? TEXT : 0xFF806050, Paint.Align.CENTER, false);
+            roundBtn(c, sx2, sy2, sr, B_SHOUT, "", town ? 0xFF2A2A2A : 0xFF4A2A10, t);
+            shoutIcon(c, sx2, sy2, sr * 0.6f);
+            text(c, "Schrei", sx2, sy2 + sr + 2.6f * u, 2.2f * u, h.mana >= Game.SHOUT_COST && !town ? TEXT : 0xFF806050, Paint.Align.CENTER, false);
             if (h.shoutBuff > 0) {
                 ps.setColor(0xFFFFB040);
                 ps.setStrokeWidth(0.5f * u);
-                rf.set(sx2 - sr, sy - sr, sx2 + sr, sy + sr);
+                rf.set(sx2 - sr, sy2 - sr, sx2 + sr, sy2 + sr);
                 c.drawArc(rf, -90, 360 * h.shoutBuff / 10f, false, ps);
             }
+        }
+    }
+
+    private void drawPad(Canvas c) {
+        float R = padR, x = padCx, y = padCy;
+        p.setColor(0x70100C08);
+        c.drawCircle(x, y, R, p);
+        ps.setStrokeWidth(0.35f * u);
+        ps.setColor(0xA08A6A3A);
+        c.drawCircle(x, y, R, ps);
+        float w = R * 0.36f, L = R * 0.86f;
+        // Kreuz
+        p.setColor(0xD02A2018);
+        rf.set(x - w, y - L, x + w, y + L);
+        c.drawRoundRect(rf, w * 0.4f, w * 0.4f, p);
+        rf.set(x - L, y - w, x + L, y + w);
+        c.drawRoundRect(rf, w * 0.4f, w * 0.4f, p);
+        ps.setColor(0xFF6A5030);
+        ps.setStrokeWidth(0.25f * u);
+        rf.set(x - w, y - L, x + w, y + L);
+        c.drawRoundRect(rf, w * 0.4f, w * 0.4f, ps);
+        rf.set(x - L, y - w, x + L, y + w);
+        c.drawRoundRect(rf, w * 0.4f, w * 0.4f, ps);
+        // Pfeile
+        for (int i = 0; i < 4; i++) {
+            double a = i * Math.PI / 2;
+            float cx = x + (float) Math.cos(a) * L * 0.62f, cy = y + (float) Math.sin(a) * L * 0.62f;
+            boolean on = padDown && (padDx * Math.cos(a) + padDy * Math.sin(a)) > 0.5f;
+            p.setColor(on ? 0xFFFFD070 : 0xFFC8B090);
+            path.reset();
+            float s = w * 0.55f;
+            path.moveTo(cx + (float) Math.cos(a) * s, cy + (float) Math.sin(a) * s);
+            path.lineTo(cx + (float) Math.cos(a + 2.3) * s, cy + (float) Math.sin(a + 2.3) * s);
+            path.lineTo(cx + (float) Math.cos(a - 2.3) * s, cy + (float) Math.sin(a - 2.3) * s);
+            path.close();
+            c.drawPath(path, p);
+        }
+        p.setColor(0xFF1A140E);
+        c.drawCircle(x, y, w * 0.55f, p);
+        if (padDown && (padDx != 0 || padDy != 0)) {
+            p.setColor(0x60FFD070);
+            c.drawCircle(x + padDx * L * 0.6f, y + padDy * L * 0.6f, w * 0.9f, p);
         }
     }
 
@@ -744,9 +826,9 @@ public class Hud {
     }
 
     private void drawMenu(Canvas c) {
-        RectF P = dialog(c, 70 * u, 84 * u);
+        RectF P = dialog(c, 70 * u, 94 * u);
         text(c, "Pause", P.centerX(), P.top + 8 * u, 4.4f * u, 0xFFE0C080, Paint.Align.CENTER, true);
-        float y = P.top + 13 * u, bw = 54 * u, bh = 8.5f * u;
+        float y = P.top + 12 * u, bw = 54 * u, bh = 7.6f * u;
         rf.set(P.centerX() - bw / 2, y, P.centerX() + bw / 2, y + bh);
         button(c, new RectF(rf), "Weiterspielen", B_RESUME, 0, true);
         y += bh + 3 * u;
@@ -758,6 +840,9 @@ public class Hud {
         y += bh + 2 * u;
         rf.set(P.centerX() - bw / 2, y, P.centerX() + bw / 2, y + bh);
         button(c, new RectF(rf), "Neues Spiel", B_NEW, 0, true);
+        y += bh + 2 * u;
+        rf.set(P.centerX() - bw / 2, y, P.centerX() + bw / 2, y + bh);
+        button(c, new RectF(rf), "Speichern & Beenden", B_QUIT, 0, true);
         text(c, "Das Spiel speichert automatisch.", P.centerX(), P.bottom - 3 * u, 2.3f * u, DIM, Paint.Align.CENTER, false);
     }
 
@@ -765,11 +850,11 @@ public class Hud {
         text(c, name, P.left + 7 * u, y + 5.5f * u, 3.2f * u, TEXT, Paint.Align.LEFT, true);
         rf.set(P.right - 33 * u, y, P.right - 25 * u, y + 8 * u);
         button(c, new RectF(rf), "–", minus, 0, true);
-        text(c, String.valueOf(v), P.right - 17.5f * u, y + 5.5f * u, 3.4f * u, TEXT, Paint.Align.CENTER, true);
+        text(c, String.valueOf(v), P.right - 20f * u, y + 5.5f * u, 3.4f * u, TEXT, Paint.Align.CENTER, true);
         rf.set(P.right - 10 * u - 0, y, P.right - 2 * u - 0, y + 8 * u);
         rf.offset(-5 * u, 0);
         button(c, new RectF(rf), "+", plus, 0, true);
-        return y + 11 * u;
+        return y + 9.5f * u;
     }
 
     private void drawConfirm(Canvas c) {
@@ -913,16 +998,58 @@ public class Hud {
         tp.setLetterSpacing(0);
         text(c, "Die Toten erwachen unter Rabenfurt", W / 2f, H * 0.3f, 3.6f * u, Color.argb((int) (a * 255), 200, 180, 150), Paint.Align.CENTER, false);
         if (titleT > 0.8f) {
-            float bw = 44 * u, bh = 10 * u, y = H * 0.8f;
+            float bw = 44 * u, bh = 10 * u, y = H * 0.74f;
             if (host.hasSave()) {
                 rf.set(W / 2f - bw - 2 * u, y, W / 2f - 2 * u, y + bh);
                 button(c, new RectF(rf), "Weiterspielen", B_T_CONT, 0, true);
                 rf.set(W / 2f + 2 * u, y, W / 2f + bw + 2 * u, y + bh);
             } else rf.set(W / 2f - bw / 2, y, W / 2f + bw / 2, y + bh);
             button(c, new RectF(rf), "Neues Spiel", B_T_NEW, 0, true);
+            rf.set(W / 2f - 14 * u, y + bh + 2.5f * u, W / 2f + 14 * u, y + bh + 9.5f * u);
+            button(c, new RectF(rf), "Beenden", B_QUIT, 0, true);
         }
-        text(c, "Stufe 1 · Krieger", W - 2 * u, H - 2 * u, 2.4f * u, 0xFF5A5040, Paint.Align.RIGHT, false);
+        text(c, "Stufe 1", W - 2 * u, H - 2 * u, 2.4f * u, 0xFF5A5040, Paint.Align.RIGHT, false);
         if (confirmNew) drawConfirm(c);
+        if (chooseHero) drawChoose(c, t);
+    }
+
+    private Hero demoM, demoF;
+
+    private void drawChoose(Canvas c, float t) {
+        if (demoM == null) {
+            demoM = new Hero();
+            demoF = new Hero();
+            demoF.female = true;
+            demoM.dir = demoF.dir = 0.6f;
+        }
+        RectF P = dialog(c, Math.min(W - 8 * u, 120 * u), 80 * u);
+        text(c, "Wähle deinen Helden", P.centerX(), P.top + 8 * u, 4.4f * u, 0xFFE0C080, Paint.Align.CENTER, true);
+        float cw = (P.width() - 15 * u) / 2f, ch = P.height() - 28 * u;
+        for (int i = 0; i < 2; i++) {
+            RectF r = new RectF(P.left + 5 * u + i * (cw + 5 * u), P.top + 12 * u, P.left + 5 * u + i * (cw + 5 * u) + cw, P.top + 12 * u + ch);
+            p.setColor(0xFF0E0A08);
+            c.drawRoundRect(r, u, u, p);
+            p.setColor(0xFFFFFFFF);
+            p.setShader(new RadialGradient(r.centerX(), r.centerY(), cw * 0.6f, 0x50FF8030, 0x00000000, Shader.TileMode.CLAMP));
+            c.drawRect(r, p);
+            p.setShader(null);
+            ps.setStrokeWidth(0.35f * u);
+            ps.setColor(0xFF8A6A3A);
+            c.drawRoundRect(r, u, u, ps);
+            Hero dh = i == 0 ? demoM : demoF;
+            dh.walking = false;
+            c.save();
+            c.translate(r.centerX(), r.bottom - 10 * u);
+            float sc = ch * 0.55f / 120f;
+            c.scale(sc, sc);
+            ren.art.shadow(c, 0.9f);
+            ren.art.hero(c, dh, t);
+            c.restore();
+            text(c, i == 0 ? "Krieger" : "Kriegerin", r.centerX(), r.bottom - 3 * u, 3.6f * u, TEXT, Paint.Align.CENTER, true);
+            btn(r, i == 0 ? B_PICK_M : B_PICK_F, 0);
+        }
+        rf.set(P.centerX() - 14 * u, P.bottom - 12 * u, P.centerX() + 14 * u, P.bottom - 4 * u);
+        button(c, new RectF(rf), "Zurück", B_PICK_BACK, 0, true);
     }
 
     private void tree(Canvas c, float x, float y, float len, float ang, int depth) {
@@ -969,7 +1096,7 @@ public class Hud {
                 break;
             case B_T_NEW:
                 if (host.hasSave()) confirmNew = true;
-                else host.newGame();
+                else chooseHero = true;
                 break;
             case B_BAG:
                 invOpen = !invOpen;
@@ -1125,7 +1252,18 @@ public class Hud {
             case B_NEW_YES:
                 confirmNew = false;
                 closeAll();
-                host.newGame();
+                chooseHero = true;
+                break;
+            case B_PICK_M:
+            case B_PICK_F:
+                chooseHero = false;
+                host.newGame(id == B_PICK_F);
+                break;
+            case B_PICK_BACK:
+                chooseHero = false;
+                break;
+            case B_QUIT:
+                host.quit();
                 break;
             case B_NEW_NO:
                 confirmNew = false;

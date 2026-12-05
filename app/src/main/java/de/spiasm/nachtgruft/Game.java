@@ -13,7 +13,7 @@ public class Game implements Serializable {
             SND_GOLD = 7, SND_ITEM = 8, SND_POTION = 9, SND_LEVELUP = 10, SND_WHIRL = 11, SND_SHOUT = 12, SND_ARROW = 13,
             SND_FIREBALL = 14, SND_BREAK = 15, SND_CHEST = 16, SND_STAIRS = 17, SND_PORTAL = 18, SND_CLICK = 19,
             SND_BOSS = 20, SND_BLOCK = 21, SND_GROAN = 22, SND_EXPLODE = 23, SND_DEATH = 24, SND_BUY = 25, SND_ERROR = 26,
-            SND_LEGEND = 27, SND_COUNT = 28;
+            SND_LEGEND = 27, SND_HURT_F = 30, SND_COUNT = 31;
 
     // Anfragen an die Oberfläche
     public static final int REQ_NONE = 0, REQ_WAYPOINT = 1, REQ_SHOP = 2;
@@ -49,6 +49,7 @@ public class Game implements Serializable {
     public transient ArrayList<Integer> sounds;
     public transient ArrayList<Msg> msgs;
     public transient float revealT, shake;
+    private transient int padTile = -1;
 
     public static class Msg {
         public String text;
@@ -57,6 +58,12 @@ public class Game implements Serializable {
     }
 
     public Game(long seed) {
+        this(seed, false);
+    }
+
+    public Game(long seed, boolean female) {
+        hero.female = female;
+        hero.name = female ? "Kriegerin" : "Krieger";
         seedBase = seed;
         rng = new Random(seed);
         initTransient();
@@ -172,6 +179,21 @@ public class Game implements Serializable {
         clearOrders();
         hero.path = null;
         hero.walking = false;
+    }
+
+    /** Steuerkreuz: Richtung in Welt-Koordinaten (Länge egal), active=false zum Loslassen. */
+    public void cmdPad(boolean active, float wx, float wy) {
+        Hero h = hero;
+        if (dead || !active) {
+            if (h.padActive) h.walking = false;
+            h.padActive = false;
+            return;
+        }
+        float d = (float) Math.sqrt(wx * wx + wy * wy);
+        if (d < 0.001f) return;
+        h.padActive = true;
+        h.padX = wx / d * 2f;
+        h.padY = wy / d * 2f;
     }
 
     public void cmdAttack(Monster m) {
@@ -552,6 +574,26 @@ public class Game implements Serializable {
                 portalY = h.y;
                 toTown(true);
                 msg("Ein Portal zurück in die Tiefe steht neben dem Brunnen.", 0xFF80B0FF);
+            }
+            return;
+        }
+
+        // Steuerkreuz: direkt in die gedrückte Richtung laufen
+        if (h.padActive) {
+            clearOrders();
+            h.path = null;
+            moveToward(h.x, h.y, h.x + h.padX, h.y + h.padY, dt);
+            int tileNow = (int) h.y * level.w + (int) h.x;
+            if (tileNow != padTile) {
+                padTile = tileNow;
+                byte tt = level.tile((int) h.x, (int) h.y);
+                if (tt == Level.DOWN) {
+                    h.useTarget = USE_DOWN;
+                    arrive();
+                } else if (tt == Level.UP) {
+                    h.useTarget = USE_UP;
+                    arrive();
+                }
             }
             return;
         }
@@ -978,7 +1020,7 @@ public class Game implements Serializable {
         h.portalT = 0;
         text(h.x, h.y, String.valueOf(d), 0xFFFF4040);
         burst(Fx.BLOOD, h.x, h.y, 3, 0xFFB01010);
-        snd(SND_HURT);
+        snd(hero.female ? SND_HURT_F : SND_HURT);
         if (h.life <= 0) {
             h.life = 0;
             dead = true;

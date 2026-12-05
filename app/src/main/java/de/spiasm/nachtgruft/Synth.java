@@ -5,7 +5,7 @@ import java.util.Random;
 /** Erzeugt alle Töne rechnerisch (keine Tondateien nötig). 22050 Hz, mono, 16 Bit. */
 public final class Synth {
     public static final int RATE = 22050;
-    public static final int AMB_CRYPT = 28, AMB_TOWN = 29, COUNT = 30;
+    public static final int AMB_CRYPT = 28, AMB_TOWN = 29, COUNT = 31;
 
     private Synth() {
     }
@@ -132,15 +132,17 @@ public final class Synth {
                 lowpass(a, 0.25f);
                 break;
             }
-            case Game.SND_HURT: {
+            case Game.SND_HURT:
+            case Game.SND_HURT_F: {
                 a = buf(0.25f);
                 double ph = 0;
+                float base = id == Game.SND_HURT_F ? 300 : 150;
                 for (int i = 0; i < a.length; i++) {
                     float t = i / (float) RATE;
-                    ph += (150 - t * 120) / RATE;
+                    ph += (base - t * base * 0.8f) / RATE;
                     a[i] = saw(ph) * env(t, 0.01f, 0.08f);
                 }
-                lowpass(a, 0.18f);
+                lowpass(a, id == Game.SND_HURT_F ? 0.3f : 0.18f);
                 lowpass(a, 0.3f);
                 for (int i = 0; i < a.length; i++) a[i] *= 2.2f;
                 break;

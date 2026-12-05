@@ -28,6 +28,9 @@ public class Hero implements Serializable {
     public transient int useTarget = -1; // Ausgang, NPC usw.
     public float attackT, swingT, hurtT, whirlT, shoutBuff, potionT, regenAcc, portalT;
     public boolean walking;
+    public boolean female;
+    public transient boolean padActive;
+    public transient float padX, padY;
     public float walkPhase;
 
     // abgeleitete Werte

@@ -52,7 +52,10 @@ public class GameView extends View {
         Game g = game;
         if (g != null && !hud.title) {
             boolean paused = hud.menuOpen || hud.helpOpen || hud.confirmNew || g.request == Game.REQ_WAYPOINT || hud.bigWindow();
-            if (paused) holding = false;
+            if (paused) {
+                holding = false;
+                if (padId >= 0) padRelease();
+            }
             if (!paused) {
                 // Finger gehalten: Ziel nachführen
                 if (holding && !uiTouch && !pinching) {
@@ -86,8 +89,38 @@ public class GameView extends View {
         postInvalidateOnAnimation();
     }
 
+    private int padId = -1;
+
+    private boolean padAllowed() {
+        return game != null && !hud.title && !hud.modal() && !hud.bigWindow() && hud.padVisible;
+    }
+
+    private void padUpdate(float x, float y) {
+        hud.padTouch(x, y);
+        hud.padDown = true;
+        Game g = game;
+        if (g == null) return;
+        if (hud.padDx == 0 && hud.padDy == 0) {
+            g.cmdPad(false, 0, 0);
+            return;
+        }
+        // Bildschirmrichtung in Weltrichtung umrechnen
+        float hx = ren.sx(g.hero.x, g.hero.y), hy = ren.sy(g.hero.x, g.hero.y);
+        float[] a = ren.toWorld(hx, hy);
+        float[] b = ren.toWorld(hx + hud.padDx * 100, hy + hud.padDy * 100);
+        g.cmdPad(true, b[0] - a[0], b[1] - a[1]);
+    }
+
+    private void padRelease() {
+        padId = -1;
+        hud.padDown = false;
+        hud.padDx = hud.padDy = 0;
+        if (game != null) game.cmdPad(false, 0, 0);
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        int ai = e.getActionIndex();
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN: {
                 downX = curX = e.getX();
@@ -96,6 +129,12 @@ public class GameView extends View {
                 pinching = false;
                 holdT = 0;
                 holdRepeat = 0;
+                if (padAllowed() && hud.padHit(downX, downY)) {
+                    padId = e.getPointerId(0);
+                    uiTouch = true;
+                    padUpdate(downX, downY);
+                    break;
+                }
                 uiTouch = hud.press(downX, downY);
                 if (!uiTouch && game != null && !hud.title) {
                     if (hud.mapMode == 2 && !hud.panelsOpen()) hud.mapMode = 1; // Tippen schließt die große Karte
@@ -103,7 +142,19 @@ public class GameView extends View {
                 }
                 break;
             }
-            case MotionEvent.ACTION_POINTER_DOWN:
+            case MotionEvent.ACTION_POINTER_DOWN: {
+                float x = e.getX(ai), y = e.getY(ai);
+                if (padId < 0 && padAllowed() && hud.padHit(x, y)) {
+                    padId = e.getPointerId(ai);
+                    holding = false;
+                    padUpdate(x, y);
+                    break;
+                }
+                if (padId >= 0) {
+                    // zweiter Finger während des Laufens: Knöpfe (Fähigkeiten, Tränke)
+                    hud.press(x, y);
+                    break;
+                }
                 if (e.getPointerCount() == 2 && !uiTouch) {
                     pinching = true;
                     holding = false;
@@ -111,7 +162,14 @@ public class GameView extends View {
                     startZoom = ren.userZoom;
                 }
                 break;
+            }
             case MotionEvent.ACTION_MOVE:
+                if (padId >= 0) {
+                    int idx = e.findPointerIndex(padId);
+                    if (idx >= 0) padUpdate(e.getX(idx), e.getY(idx));
+                    if (!padAllowed()) padRelease();
+                    break;
+                }
                 curX = e.getX();
                 curY = e.getY();
                 if (pinching && e.getPointerCount() >= 2) {
@@ -119,8 +177,12 @@ public class GameView extends View {
                     if (startDist > 10) ren.userZoom = Math.max(0.6f, Math.min(1.6f, startZoom * d / startDist));
                 }
                 break;
+            case MotionEvent.ACTION_POINTER_UP:
+                if (e.getPointerId(ai) == padId) padRelease();
+                break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
+                if (padId >= 0) padRelease();
                 holding = false;
                 pinching = false;
                 break;
