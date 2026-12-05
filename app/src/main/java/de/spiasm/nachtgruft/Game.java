@@ -582,6 +582,7 @@ public class Game implements Serializable {
         if (h.padActive) {
             clearOrders();
             h.path = null;
+            if (padInteract(dt)) return;
             moveToward(h.x, h.y, h.x + h.padX, h.y + h.padY, dt);
             int tileNow = (int) h.y * level.w + (int) h.x;
             if (tileNow != padTile) {
@@ -695,6 +696,61 @@ public class Game implements Serializable {
             }
         }
         followPath(dt);
+    }
+
+    /** Steuerkreuz: Fässer/Truhen in Laufrichtung öffnen, Gegner davor angreifen, Beute aufheben. */
+    private boolean padInteract(float dt) {
+        Hero h = hero;
+        float len = (float) Math.sqrt(h.padX * h.padX + h.padY * h.padY);
+        float dx = h.padX / len, dy = h.padY / len;
+        // Beute unter den Füßen (auch Gegenstände)
+        for (int i = level.loot.size() - 1; i >= 0; i--) {
+            Loot l = level.loot.get(i);
+            if (l.kind == Loot.ITEM && l.dropT <= 0 && dist(h.x, h.y, l.x, l.y) < 0.8f) pickup(l);
+        }
+        // Gegner in Laufrichtung angreifen
+        Monster best = null;
+        float bd = 1.6f;
+        for (Monster m : level.monsters) {
+            if (!m.alive()) continue;
+            float mx = m.x - h.x, my = m.y - h.y, d = (float) Math.sqrt(mx * mx + my * my);
+            if (d < 0.01f || d > bd) continue;
+            if ((mx * dx + my * dy) / d < 0.45f) continue;
+            bd = d;
+            best = m;
+        }
+        if (best != null) {
+            h.dir = (float) Math.atan2(best.y - h.y, best.x - h.x);
+            h.walking = false;
+            if (h.attackT <= 0) {
+                h.attackT = 1f / Math.max(0.4f, h.atkSpeed);
+                h.swingT = Math.min(0.35f, h.attackT * 0.8f);
+                snd(SND_SWING);
+                boolean crit = rng.nextInt(100) < h.crit;
+                int hit = 80 + h.tDex / 4 - best.lvl;
+                if (rng.nextInt(100) < Math.max(55, Math.min(97, hit))) damageMonster(best, h.rollDamage(rng) + h.fire, crit);
+                else text(best.x, best.y, "Daneben", 0xFFA0A0A0);
+            }
+            return true;
+        }
+        // Fässer, Urnen, Truhen, Sarkophage in Laufrichtung
+        for (Prop pr : level.props) {
+            if (!pr.usable()) continue;
+            float px = pr.tx + 0.5f - h.x, py = pr.ty + 0.5f - h.y, d = (float) Math.sqrt(px * px + py * py);
+            if (d > 1.45f || d < 0.01f) continue;
+            if ((px * dx + py * dy) / d < 0.5f) continue;
+            h.dir = (float) Math.atan2(py, px);
+            h.walking = false;
+            if (pr.kind == Prop.BARREL || pr.kind == Prop.URN) {
+                if (h.attackT > 0) return true;
+                h.attackT = 1f / Math.max(0.4f, h.atkSpeed);
+                h.swingT = 0.3f;
+                snd(SND_SWING);
+            }
+            useProp(pr);
+            return true;
+        }
+        return false;
     }
 
     private void arrive() {
