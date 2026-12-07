@@ -161,6 +161,31 @@ public class Hero implements Serializable {
         return true;
     }
 
+    /** Grobe Kampfkraft: Schaden pro Sekunde mal Haltbarkeit. */
+    public float power() {
+        float dps = ((dmgMin + dmgMax) / 2f + fire) * atkSpeed * (1f + crit / 100f) * (1f + leech / 50f);
+        float ehp = (maxLife + lifeHit * 3 + regen * 10) * (1f + armorTotal / 120f) + maxMana * 0.3f;
+        return dps * ehp * (1f + (runSpeed - 3.4f) * 0.05f) * (1f + goldPct / 400f);
+    }
+
+    /** Wäre dieser Gegenstand besser als das, was gerade an seinem Platz getragen wird? */
+    public boolean isBetter(Item it) {
+        if (it == null) return false;
+        Item cur = equip[it.slot];
+        if (cur == it) return false;
+        if (cur == null) return true;
+        float life0 = life, mana0 = mana;
+        float before = power();
+        equip[it.slot] = it;
+        recalc();
+        float after = power();
+        equip[it.slot] = cur;
+        recalc();
+        life = life0;
+        mana = mana0;
+        return after > before * 1.005f;
+    }
+
     public int rollDamage(java.util.Random r) {
         return dmgMin + r.nextInt(dmgMax - dmgMin + 1);
     }

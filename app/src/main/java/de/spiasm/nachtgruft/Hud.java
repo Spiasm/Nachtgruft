@@ -315,7 +315,7 @@ public class Hud {
     public boolean padHit(float x, float y) {
         if (!padVisible) return false;
         float dx = x - padCx, dy = y - padCy;
-        return dx * dx + dy * dy <= padR * padR * 1.3f;
+        return dx * dx + dy * dy <= padR * padR * 1.05f;
     }
 
     /** Fingerposition auf dem Steuerkreuz -> Richtung (8 Richtungen). */
@@ -343,7 +343,7 @@ public class Hud {
         }
         float bx = 2 * r + 2 * mr + 10 * u; // erster Knopf nach den Kugeln
         // Erfahrung
-        float x0 = bx - 5 * u, x1 = W - 42 * u;
+        float x0 = bx - 5 * u, x1 = W - 64 * u;
         if (!(charOpen || shopOpen || invOpen)) {
             float xy = H - 2.2f * u;
             rf.set(x0, xy, x1, xy + 1.2f * u);
@@ -376,9 +376,10 @@ public class Hud {
             padCy = H - padR - 2 * u;
             drawPad(c);
             // Fähigkeiten im Bogen um das Steuerkreuz
-            float sr = 7f * u, dist = padR + sr + 2.5f * u;
-            float sx1 = padCx - dist, sy1 = padCy + 2 * u;
-            float sx2 = padCx - dist * 0.72f, sy2 = padCy - dist * 0.72f;
+            // mit großem Abstand zum Steuerkreuz, damit man sie nicht aus Versehen drückt
+            float sr = 7f * u;
+            float sx1 = padCx - padR - sr - 13 * u, sy1 = padCy + u;
+            float sx2 = padCx + u, sy2 = padCy - padR - sr - 13 * u;
             boolean town = g.depth == 0;
             roundBtn(c, sx1, sy1, sr, B_WHIRL, "", town ? 0xFF2A2A2A : 0xFF4A3020, t);
             whirlIcon(c, sx1, sy1, sr * 0.6f, t);
@@ -597,11 +598,37 @@ public class Hud {
                 p.setColor(Color.argb(45, Color.red(rc), Color.green(rc), Color.blue(rc)));
                 c.drawRect(r, p);
             }
+            boolean better = g.hero.isBetter(it);
+            boolean wearable = g.hero.canWear(it);
+            if (better && wearable) {
+                p.setColor(0x5030C030);
+                c.drawRect(r, p);
+            }
             if (!g.hero.canWear(it)) {
                 p.setColor(0x50C00000);
                 c.drawRect(r, p);
             }
             ren.art.icon(c, it, r.centerX(), r.centerY(), r.width() / 70f);
+            if (better) {
+                // grüner Pfeil nach oben
+                float a = r.width() * 0.16f, ax = r.left + a * 1.1f, ay = r.top + a * 1.2f;
+                path.reset();
+                path.moveTo(ax, ay - a);
+                path.lineTo(ax + a, ay + a * 0.2f);
+                path.lineTo(ax + a * 0.35f, ay + a * 0.2f);
+                path.lineTo(ax + a * 0.35f, ay + a);
+                path.lineTo(ax - a * 0.35f, ay + a);
+                path.lineTo(ax - a * 0.35f, ay + a * 0.2f);
+                path.lineTo(ax - a, ay + a * 0.2f);
+                path.close();
+                p.setColor(wearable ? 0xFF40E040 : 0xFF90A090);
+                c.drawPath(path, p);
+                if (wearable) {
+                    ps.setStrokeWidth(0.4f * u);
+                    ps.setColor(0xFF40E040);
+                    c.drawRect(r, ps);
+                }
+            }
         }
         ps.setStrokeWidth(sel ? 0.5f * u : 0.18f * u);
         ps.setColor(sel ? 0xFFFFE080 : 0xFF4A3A28);
